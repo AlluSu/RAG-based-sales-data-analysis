@@ -2,7 +2,7 @@ import pandas as pd
 from langchain_core.documents import Document
 
 def load_data(path_to_file):
-    # Load data
+    # Load data, assuming it is a CSV file
     df = pd.read_csv(path_to_file, encoding="latin1")
 
     # debug print that loading works, more exception handling could be added etc.
@@ -41,6 +41,10 @@ def create_text_documents(df):
     print(documents[0].page_content)
     return documents
 
+def chunk_data(documents):
+    # TODO: Implement document chunking logic
+    pass
+
 # Main function to run the app
 def main():
     path_to_file = "data/data.csv"
@@ -51,7 +55,7 @@ def main():
     
     # Create text documents
     documents = create_text_documents(df)
-    
+    chunked_documents = chunk_data(documents)
 
 if __name__ == "__main__":
     main()

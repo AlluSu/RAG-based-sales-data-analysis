@@ -17,3 +17,10 @@
     - Call the LLM
     - Prompt strategies
 
+#### Work log & diary  
+
+- Aleksi, 7.4.2026  
+    - Implemented the loading of the given .CSV data set using Pandas
+    - Initial implementation of creating the text documents from the raw data so that the LLM's understand them better  
+        - Check comments in code for further TODO list
+    - Started the initial implementation of the data chunking functionality
