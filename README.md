@@ -1,15 +1,21 @@
 # RAG-based sales data analysis  
 
+### Installation instructions and how to run:  
+
+TODO: write installation instructions here
+
 ### Pipeline to implement (RAG slides slide 20):  
 
 - Indexing (this is done only once)
     - ~~Load data~~ 
     - *Create text documents*
-        - Partly done, partly missing
+        - TODO: Statistical summaries and aggregated data
     - *Chunk the data*
-        - Partly done, partly missing
-    - Create embeddings
-    - Store the data (vector database)
+        - TODO: experiment different chunk sizes, validate that chunking functionality works
+    - ~~Create embeddings~~
+        - Used `all-MiniLM-L6-v2` as suggested
+    - ~~Store the data in a vector database~~
+        - Used `ChromaDB` as suggested
 - Retrieval
     - Embed query
     - Similarity search
@@ -31,3 +37,8 @@
         - Should probably use `all-MiniLM-L6-v2` as suggested in the slides
     - Started investigating the vector storage, what and how to use them
         - Should probably use `ChromaDB` as suggested in the slides
+- Aleksi, 8.4.2026
+    - Indexing part of the Indexing-Retrieval-Generation pipeline completed
+        - Created embeddings
+        - Created the vector storage
+        - Applications runs fine
