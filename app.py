@@ -21,8 +21,8 @@ def create_text_documents(df):
         # TODO:
         # - Fine-tune these according to the use case and questions that need answering (RAG slides, slide nr. 22)
         # - Think about using metadata?
-        # - Statistical summaries
-        # - Aggregated insights
+        # - Create statistical summaries
+        # - Created aggregated insights
         text = f"""
         Customer {row['Customer Name']} ordered {row['Quantity']}x {row['Product Name']} ({row['Category']}) on {row['Order Date']}.
         Sales: ${row['Sales']}, Profit: ${row['Profit']}, Discount: {row['Discount']*100}%.
@@ -46,11 +46,17 @@ def create_text_documents(df):
     print(documents[0].page_content)
     return documents
 
+# TODO: refactor to go through all the sizes and validate does the results make any sense
 def chunk_data(documents, chunk_sizes):
-    # TODO: refactor to go through all the sizes and validate does the results make any sense
-    size = chunk_sizes[0]  # For simplicity, using the first chunk size at first only
-    overlap = 50 # Overlap is needed here because otherwise we might lose important context between chunks
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap) # This was suggested to be used as by the RAG slides
+    # For simplicity, using the first chunk size at first only
+    size = chunk_sizes[0]
+
+    # Overlap is needed here because otherwise we might lose important context between chunks
+    overlap = 50
+
+    # This was suggested to be used as by the RAG slides
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap)
+
     chunked_documents = []
     for doc in documents:
         chunks = text_splitter.split_text(doc.page_content)
@@ -65,29 +71,30 @@ def chunk_data(documents, chunk_sizes):
     print(chunked_documents[0].page_content)
     return chunked_documents
 
+# Use all-MiniLM-L6-v2 as in the RAG slides, could be refactored to be more flexible and allow for different models in the future
 def create_embeddings(documents):
-    # Use all-MiniLM-L6-v2 as in the RAG slides, could be refactored to be more flexible and allow for different models in the future
     embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
-
-    print(embeddings.embed_query("test"))
-
+    
+    # Debug print to see, i.e., that packages are installed and work
+    # print(embeddings.embed_query("test"))
+    
     return embeddings
 
+# Use ChromaDB as the vector store, as suggested in the RAG slides, could be refactored to allow for different vector stores in the future
 def create_vector_store(embeddings, documents):
-
-    # Use ChromaDB as the vector store, as suggested in the RAG slides, could be refactored to allow for different vector stores in the future
     vector_storage = Chroma.from_documents(
         documents=documents,
         embedding=embeddings,
-        persist_directory="chroma_db" # Name of the directory to be saved into
+        persist_directory="chroma_db" # Name of the directory to be saved into, added to .gitignore
     )
-
-    # Saves to disk
-    vector_storage.persist()
     return vector_storage
 
 # Main function to run the app
+# For the time being only concerns the INDEXING part
 def main():
+
+    # THIS IS MAINLY ONLY THE INDEXING PART OF THE RAG PIPELINE
+
     # TODO: refactor this to be more modular, e.g. by creating a class for the RAG
     path_to_file = "data/data.csv"
     df = load_data(path_to_file)
