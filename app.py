@@ -47,28 +47,27 @@ def create_text_documents(df):
     return documents
 
 # TODO: refactor to go through all the sizes and validate does the results make any sense
-def chunk_data(documents, chunk_sizes):
-    # For simplicity, using the first chunk size at first only
-    size = chunk_sizes[0]
-
+def chunk_data(documents, chunk_size):
     # Overlap is needed here because otherwise we might lose important context between chunks
     overlap = 50
 
     # This was suggested to be used as by the RAG slides
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=size, chunk_overlap=overlap)
+    doc_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
 
     chunked_documents = []
     for doc in documents:
-        chunks = text_splitter.split_text(doc.page_content)
-        for chunk in chunks:
-            chunked_documents.append(
-                Document(
-                    page_content=chunk,
-                    metadata=doc.metadata
-                )
-            )
+        if len(doc.page_content) > chunk_size:
+            chunks = doc_splitter.split_documents([doc])
+            chunked_documents.extend(chunks)
+        else:
+            chunked_documents.append(doc)
+
+    # Debug print to check the chunking process works
     print(len(documents), "→", len(chunked_documents))
-    print(chunked_documents[0].page_content)
+    
+    for i in range(min(3, len(chunked_documents))):
+        print(f"\nChunk {i+1}:\n{chunked_documents[i].page_content}")
+
     return chunked_documents
 
 # Use all-MiniLM-L6-v2 as in the RAG slides, could be refactored to be more flexible and allow for different models in the future
@@ -109,7 +108,8 @@ def main():
     chunk_sizes = [500, 1000, 2000]
 
     # Chunk documents (debatable if this is needed for tabular data, but let's follow the instructions for now)
-    chunked_documents = chunk_data(documents, chunk_sizes)
+    # For now, we will just use the first chunk size ([0]), but this could be refactored to loop through all chunk sizes and compare results
+    chunked_documents = chunk_data(documents, chunk_sizes[0]) 
 
     # Create embeddings for the chunked documents (this is where the actual RAG magic happens, but we will leave it as a placeholder for now)
     embeddings = create_embeddings(chunked_documents)
@@ -121,7 +121,7 @@ def main():
     
     results = vector_store.similarity_search(query, k=3)
     
-    # TODO: make sense of these
+    # TODO: Make sense if results are anywhere correct
     print("\n Query:", query)
     for i, doc in enumerate(results, 1):
         print(f"\n--- Result {i} ---")
