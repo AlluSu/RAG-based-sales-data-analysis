@@ -1,8 +1,13 @@
 # RAG-based sales data analysis  
 
-### Installation instructions and how to run:  
+### Installation instructions how to run the application:  
 
-TODO: write installation instructions here
+1. Clone the repository using `git clone`. 
+2. (Recommended) create a virtual environment `python3 -m venv .venv`. 
+    - Depending on your environment, just `python` may also be sufficient. You can also change the name of the virtual environment to something else than `.venv`
+3. Activate the virtual environment `source .venv/bin/activate`. 
+4. Use `pip` inside the virtual environment to install the needed packages for running the application. Run `python3 -m pip install -r requirements.txt`. 
+    - Again, just `python` may work depending how your environment has been configured. If there appears some issues with using `pip` to install the needed packages and dependencies, you can try to fix the situation with `python3 -m ensurepip --upgrade`
 
 ### Pipeline to implement (RAG slides slide 20):  
 
@@ -46,3 +51,5 @@ TODO: write installation instructions here
 - Aleksi 19.4.2026
     - Started implementing the retrieval section
     - Refactored and cleaned the indexing section
+    - Wrote installation instructions on how to run the application
+- 
