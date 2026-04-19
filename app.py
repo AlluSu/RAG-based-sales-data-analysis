@@ -89,37 +89,28 @@ def create_vector_store(embeddings, documents):
     )
     return vector_storage
 
-# RETRIEVAL + GENERATION FUNCTIONS
-
+# Retrieve the top-k most relevant documents for a query
 def retrieve_documents(vector_store, query, k=3, customer_filter=None):
-    """Retrieve the top-k most relevant documents for a query.
-    
-    Args:
-        vector_store: The Chroma vector store
-        query: The search query
-        k: Number of results to return
-        customer_filter: Optional customer name to filter by
-    """
     # Build filter if customer name is provided
     filter_dict = {"customer": customer_filter} if customer_filter else None
     
     results = vector_store.similarity_search(query, k=k, filter=filter_dict)
     return results
 
+# Create the prompt template for RAG."""
 def create_prompt_template():
-    """Create the prompt template for RAG."""
     template = """You are a helpful assistant answering questions based on the provided context.
 
 Context:
 {context}
 
-Question: {question}
+Question:
+{question}
 
 Answer:"""
     return PromptTemplate(template=template, input_variables=["context", "question"])
 
 def generate_answer(prompt_template, context_docs, question, model="llama3.2"):
-    """Generate an answer using Ollama with retrieved context."""
     # Assemble context from retrieved documents
     context = "\n\n".join([doc.page_content for doc in context_docs])
     
@@ -135,14 +126,14 @@ def generate_answer(prompt_template, context_docs, question, model="llama3.2"):
     return response["message"]["content"]
 
 def retrieve_and_generate(vector_store, query, k=3, model="llama3.2", customer_filter=None):
-    # Step 1: Retrieve relevant documents
+    # Retrieve relevant documents
     retrieved_docs = retrieve_documents(vector_store, query, k, customer_filter)
     
     print(f"\n--- Retrieved {len(retrieved_docs)} documents ---")
     for i, doc in enumerate(retrieved_docs, 1):
         print(f"\nDoc {i}: {doc.page_content[:200]}...")
     
-    # Step 2: Create prompt and generate answer
+    # Create prompt and generate answer
     prompt_template = create_prompt_template()
     answer = generate_answer(prompt_template, retrieved_docs, query, model)
     
@@ -151,8 +142,6 @@ def retrieve_and_generate(vector_store, query, k=3, model="llama3.2", customer_f
 # Main function to run the app
 # For the time being only concerns the INDEXING part
 def main():
-
-    # THIS IS MAINLY ONLY THE INDEXING PART OF THE RAG PIPELINE
 
     # TODO: refactor this to be more modular, e.g. by creating a class for the RAG
     path_to_file = "data/data.csv"
@@ -167,6 +156,7 @@ def main():
     # Skip chunking for tabular data - each row is already a self-contained document
     # Chunking can actually hurt retrieval for this use case
     # chunks = [500, 1000, 2000]
+    # TODO: implement also chunking
     chunked_documents = documents  # Use documents directly without chunking 
 
     # Create embeddings for the chunked documents (this is where the actual RAG magic happens, but we will leave it as a placeholder for now)
@@ -175,6 +165,7 @@ def main():
     # Create vector storage using ChromaDB using the embeddings and chunked documents
     vector_store = create_vector_store(embeddings, chunked_documents)
 
+    # TODO: better query
     query = "What did Claire Gute buy?"
     
     # Full retrieval + generation pipeline with customer filtering
