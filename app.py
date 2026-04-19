@@ -1,10 +1,11 @@
-from ollama import embeddings
+from ollama import embeddings, chat
 import pandas as pd
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
+from langchain_core.prompts import PromptTemplate
 
 def load_data(path_to_file):
     # Load data, assuming it is a CSV file
@@ -88,6 +89,65 @@ def create_vector_store(embeddings, documents):
     )
     return vector_storage
 
+# RETRIEVAL + GENERATION FUNCTIONS
+
+def retrieve_documents(vector_store, query, k=3, customer_filter=None):
+    """Retrieve the top-k most relevant documents for a query.
+    
+    Args:
+        vector_store: The Chroma vector store
+        query: The search query
+        k: Number of results to return
+        customer_filter: Optional customer name to filter by
+    """
+    # Build filter if customer name is provided
+    filter_dict = {"customer": customer_filter} if customer_filter else None
+    
+    results = vector_store.similarity_search(query, k=k, filter=filter_dict)
+    return results
+
+def create_prompt_template():
+    """Create the prompt template for RAG."""
+    template = """You are a helpful assistant answering questions based on the provided context.
+
+Context:
+{context}
+
+Question: {question}
+
+Answer:"""
+    return PromptTemplate(template=template, input_variables=["context", "question"])
+
+def generate_answer(prompt_template, context_docs, question, model="llama3.2"):
+    """Generate an answer using Ollama with retrieved context."""
+    # Assemble context from retrieved documents
+    context = "\n\n".join([doc.page_content for doc in context_docs])
+    
+    # Format the prompt
+    prompt = prompt_template.format(context=context, question=question)
+    
+    # Call Ollama
+    response = chat(
+        model=model,
+        messages=[{"role": "user", "content": prompt}]
+    )
+    
+    return response["message"]["content"]
+
+def retrieve_and_generate(vector_store, query, k=3, model="llama3.2", customer_filter=None):
+    # Step 1: Retrieve relevant documents
+    retrieved_docs = retrieve_documents(vector_store, query, k, customer_filter)
+    
+    print(f"\n--- Retrieved {len(retrieved_docs)} documents ---")
+    for i, doc in enumerate(retrieved_docs, 1):
+        print(f"\nDoc {i}: {doc.page_content[:200]}...")
+    
+    # Step 2: Create prompt and generate answer
+    prompt_template = create_prompt_template()
+    answer = generate_answer(prompt_template, retrieved_docs, query, model)
+    
+    return answer, retrieved_docs
+
 # Main function to run the app
 # For the time being only concerns the INDEXING part
 def main():
@@ -104,12 +164,10 @@ def main():
     # Create text documents because LLMs work better with text, and we can also add metadata to the documents which can be useful for retrieval
     documents = create_text_documents(df)
 
-    # Different chunk sizes as instructed in the RAG slides
-    chunk_sizes = [500, 1000, 2000]
-
-    # Chunk documents (debatable if this is needed for tabular data, but let's follow the instructions for now)
-    # For now, we will just use the first chunk size ([0]), but this could be refactored to loop through all chunk sizes and compare results
-    chunked_documents = chunk_data(documents, chunk_sizes[0]) 
+    # Skip chunking for tabular data - each row is already a self-contained document
+    # Chunking can actually hurt retrieval for this use case
+    # chunks = [500, 1000, 2000]
+    chunked_documents = documents  # Use documents directly without chunking 
 
     # Create embeddings for the chunked documents (this is where the actual RAG magic happens, but we will leave it as a placeholder for now)
     embeddings = create_embeddings(chunked_documents)
@@ -119,13 +177,15 @@ def main():
 
     query = "What did Claire Gute buy?"
     
-    results = vector_store.similarity_search(query, k=3)
+    # Full retrieval + generation pipeline with customer filtering
+    answer, retrieved_docs = retrieve_and_generate(
+        vector_store, query, k=10, model="llama3.2", customer_filter="Claire Gute"
+    )
     
-    # TODO: Make sense if results are anywhere correct
-    print("\n Query:", query)
-    for i, doc in enumerate(results, 1):
-        print(f"\n--- Result {i} ---")
-        print(doc.page_content)
+    print("\n" + "="*50)
+    print("FINAL ANSWER:")
+    print("="*50)
+    print(answer)
 
 if __name__ == "__main__":
     main()

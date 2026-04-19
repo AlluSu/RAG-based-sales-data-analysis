@@ -42,3 +42,7 @@ TODO: write installation instructions here
         - Created embeddings
         - Created the vector storage
         - Applications runs fine
+        - Cleaned the code
+- Aleksi 19.4.2026
+    - Started implementing the retrieval section
+    - Refactored and cleaned the indexing section
