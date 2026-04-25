@@ -6,8 +6,9 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
 from langchain_core.prompts import PromptTemplate
 import os
+import re
 
-# Configuration
+# Configurations for better readability and maintainability
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 50
 PERSIST_DIR = "chroma_db"
@@ -21,9 +22,9 @@ def load_data(path_to_file):
     df = pd.read_csv(path_to_file, encoding="latin1")
 
     # Debug print to check the data is loaded correctly and to inspect the columns and data types
-    print("==================================DEBUG PRINT==================================\n")
-    print(df.head())
-    print(df.dtypes)
+    # print("==================================DEBUG PRINT==================================\n")
+    # print(df.head())
+    # print(df.dtypes)
     return df
 
 # Create text documents based on the rows of the dataframe using LangChain
@@ -56,14 +57,13 @@ def create_text_documents(df):
         )
 
     # Debug print to sanity check the created documents
-    print("==================================DEBUG PRINT=================================\n")
-    print("EXAMPLE DOCUMENT FORMAT: \\n" + documents[0].page_content)
+    # print("==================================DEBUG PRINT=================================\n")
+    # print("EXAMPLE DOCUMENT FORMAT: \\n" + documents[0].page_content)
     return documents
 
 # Chunk the data into smaller pieces to get better precision, i.e., results from the LLM
 # TODO: refactor to go through all the sizes and validate does the results make any sense
 def chunk_data(documents, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
-    # Overlap (in characters) is needed here because otherwise we might lose important context between chunks
 
     # This was suggested to be used as by the RAG slides
     # TODO: check that works as expected, and that the chunking is actually happening (debug print)
@@ -119,6 +119,15 @@ Question:
 Answer:"""
     return PromptTemplate(template=template, input_variables=["context", "question"])
 
+
+def normalize_query(question: str) -> str:
+    cleaned = re.sub(r'[^a-z0-9 ]+', ' ', question.lower())
+    return ' '.join(cleaned.split())
+
+
+def query_has(q: str, *terms: str) -> bool:
+    return all(term in q for term in terms)
+
 # Here we get the answers to the questions as requested in the RAF slides, slide nr. 22
 def build_analysis_summary(analyzer: 'DataAnalyzer') -> str:
     # Trend analysis
@@ -133,6 +142,12 @@ def build_analysis_summary(analyzer: 'DataAnalyzer') -> str:
     except Exception:
         best_region = "Best region unavailable."
 
+    # Category analysis
+    try:
+        top_category = analyzer.most_revenue_by_category().head(3).to_string(index=False)
+    except Exception:
+        top_category = "Category revenue unavailable."
+
     # Comparative analysis
     try:
         tech_furn = analyzer.tech_vs_furniture_trends().to_string(index=False)
@@ -143,6 +158,7 @@ def build_analysis_summary(analyzer: 'DataAnalyzer') -> str:
         "Based on analysis insights:\n"
         f"Sales trends by year:\n{trends}\n\n"
         f"Best region for sales: {best_region}\n\n"
+        f"Top revenue categories:\n{top_category}\n\n"
         f"Tech vs Furniture sales trends:\n{tech_furn}"
     )
     return summary
@@ -166,30 +182,30 @@ def generate_answer(prompt_template, context_docs, question, analysis_summary=No
     return response["message"]["content"]
 
 def answer_with_analyzer(question: str, analyzer: 'DataAnalyzer') -> str:
-    q = question.lower()
+    q = normalize_query(question)
 
-    if "tech vs" in q or "furniture" in q and "technology" in q:
+    if "tech vs" in q or "technology vs furniture" in q or "furniture vs technology" in q or query_has(q, "technology", "furniture"):
         return analyzer.tech_vs_furniture_trends().to_string(index=False)
-    if "west vs east" in q or "east profit" in q or "west profit" in q:
+    if "west vs east" in q or "east vs west" in q or query_has(q, "east", "profit") or query_has(q, "west", "profit"):
         return analyzer.west_vs_east_profit().to_string(index=False)
-    if "sales trends" in q or "trend" in q:
-        return analyzer.sales_trends_over_years().to_string(index=False)
-    if "highest sale" in q or "sale months" in q:
-        return analyzer.highest_sale_months().to_string(index=False)
-    if "profit margin" in q:
+    if "profit margin" in q or "margin trend" in q or "profit rate" in q:
         return analyzer.profit_margin_over_time().to_string(index=False)
-    if "most revenue" in q and "category" in q:
+    if query_has(q, "most", "revenue", "category") or "revenue by category" in q:
         return analyzer.most_revenue_by_category().to_string(index=False)
-    if "highest profit" in q and "sub" in q:
+    if query_has(q, "highest", "profit", "sub") or "subcategory" in q or "sub category" in q:
         return analyzer.highest_profit_subcategories().to_string(index=False)
-    if "discounted" in q and "category" in q:
+    if query_has(q, "discount", "category") or "discounted categories" in q or "most discounted" in q:
         return analyzer.most_frequently_discounted_categories().to_string(index=False)
-    if "best region" in q or "best region for sales" in q:
+    if "best region" in q or "highest region" in q or "top region" in q or query_has(q, "region", "sales"):
         return str(analyzer.best_region_for_sales())
-    if "compare sales" in q and "state" in q:
+    if query_has(q, "compare", "sales", "state") or "sales by state" in q:
         return analyzer.compare_sales_by_states().to_string(index=False)
-    if "top cities" in q or "city" in q and "sales" in q:
+    if query_has(q, "top", "cities", "sales") or query_has(q, "city", "sales"):
         return analyzer.top_cities_by_sales().to_string(index=False)
+    if query_has(q, "highest", "sale") or query_has(q, "sale", "months") or "best month" in q:
+        return analyzer.highest_sale_months().to_string(index=False)
+    if "sales trends" in q or "sales trend" in q or "trend" in q or "trends" in q:
+        return analyzer.sales_trends_over_years().to_string(index=False)
 
     return ""
 
@@ -229,25 +245,27 @@ class DataAnalyzer:
     def sales_trends_over_years(self) -> pd.DataFrame:
         if 'Order Date' not in self.df.columns:
             raise ValueError("Order Date column required")
-        self.df['Year'] = self.df['Order Date'].dt.year
-        trends = self.df.groupby('Year')['Sales'].sum().reset_index()
+        df = self.df.copy()
+        df['Year'] = df['Order Date'].dt.year
+        trends = df.groupby('Year')['Sales'].sum().reset_index()
         return trends
     
     # Highest sale months across all years
     def highest_sale_months(self, top_n: int = 5) -> pd.DataFrame:
         if 'Order Date' not in self.df.columns:
             raise ValueError("Order Date column required")
-        self.df['Month'] = self.df['Order Date'].dt.month
-        monthly_sales = self.df.groupby('Month')['Sales'].sum().reset_index()
+        df = self.df.copy()
+        df['Month'] = df['Order Date'].dt.month
+        monthly_sales = df.groupby('Month')['Sales'].sum().reset_index()
         return monthly_sales.nlargest(top_n, 'Sales')
     
     # Profit margin over time
     def profit_margin_over_time(self, freq: str = 'M') -> pd.DataFrame:
         if 'Order Date' not in self.df.columns or 'Profit Margin' not in self.df.columns:
             raise ValueError("Order Date and Profit Margin columns required")
-        self.df.set_index('Order Date', inplace=True)
-        margin_trend = self.df.resample(freq)['Profit Margin'].mean().reset_index()
-        self.df.reset_index(inplace=True)
+        df = self.df.copy()
+        df.set_index('Order Date', inplace=True)
+        margin_trend = df.resample(freq)['Profit Margin'].mean().reset_index()
         return margin_trend
     
     # Category Analysis
@@ -284,14 +302,16 @@ class DataAnalyzer:
     def compare_sales_by_states(self) -> pd.DataFrame:
         if 'State' not in self.df.columns:
             raise ValueError("State column required")
-        state_sales = self.df.groupby('State')['Sales'].sum().reset_index().sort_values('Sales', ascending=False)
+        df = self.df.copy()
+        state_sales = df.groupby('State')['Sales'].sum().reset_index().sort_values('Sales', ascending=False)
         return state_sales
     
     # Top cities by sales
     def top_cities_by_sales(self, top_n: int = 10) -> pd.DataFrame:
         if 'City' not in self.df.columns:
             raise ValueError("City column required")
-        city_sales = self.df.groupby('City')['Sales'].sum().reset_index().sort_values('Sales', ascending=False)
+        df = self.df.copy()
+        city_sales = df.groupby('City')['Sales'].sum().reset_index().sort_values('Sales', ascending=False)
         return city_sales.head(top_n)
     
     # Comparative Analysis
@@ -299,7 +319,8 @@ class DataAnalyzer:
     def tech_vs_furniture_trends(self) -> pd.DataFrame:
         if 'Category' not in self.df.columns or 'Order Date' not in self.df.columns:
             raise ValueError("Category and Order Date columns required")
-        filtered = self.df[self.df['Category'].isin(['Technology', 'Furniture'])]
+        df = self.df.copy()
+        filtered = df[df['Category'].isin(['Technology', 'Furniture'])]
         filtered['Year'] = filtered['Order Date'].dt.year
         trends = filtered.groupby(['Year', 'Category'])['Sales'].sum().unstack().reset_index()
         return trends
@@ -308,7 +329,8 @@ class DataAnalyzer:
     def west_vs_east_profit(self) -> pd.DataFrame:
         if 'Region' not in self.df.columns or 'Order Date' not in self.df.columns:
             raise ValueError("Region and Order Date columns required")
-        filtered = self.df[self.df['Region'].isin(['West', 'East'])]
+        df = self.df.copy()
+        filtered = df[df['Region'].isin(['West', 'East'])]
         filtered['Year'] = filtered['Order Date'].dt.year
         trends = filtered.groupby(['Year', 'Region'])['Profit'].sum().unstack().reset_index()
         return trends
