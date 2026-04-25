@@ -106,9 +106,16 @@ def retrieve_documents(vector_store, query, k=3):
     results = vector_store.similarity_search(query, k=k)
     return results
 
-# Create the prompt template for RAG
-def create_prompt_template():
-    template = """You are a helpful assistant answering questions based on the provided context.
+# Create prompt templates with different strategies
+def create_prompt_template(strategy="zero-shot"):
+    """
+    Creates prompt templates based on different strategies:
+    - zero-shot: Direct answer based on context (simplest)
+    - few-shot: Examples provided before the actual question
+    - chain-of-thought: Step-by-step reasoning required
+    """
+    strategies = {
+        "zero-shot": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
 
 Context:
 {context}
@@ -116,9 +123,89 @@ Context:
 Question:
 {question}
 
-Answer:"""
+Instructions:
+- Use only the data provided above
+- If information is insufficient, state that clearly
+- Provide specific numbers and cite them""",
+        
+        "few-shot": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
+
+Example 1:
+Q: What was total sales for customer X?
+A: Based on the data, customer X had total sales of $5,000 across 3 orders.
+
+Example 2:
+Q: Which category performed best?
+A: Technology category generated the highest revenue at $45,000, followed by Furniture at $38,000.
+
+Now answer this question:
+Context:
+{context}
+
+Question:
+{question}
+
+Answer:""",
+        
+        "chain-of-thought": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
+
+Context:
+{context}
+
+Question:
+{question}
+
+Instructions:
+1. First, identify what data points are relevant to the question
+2. Extract specific numbers from the context
+3. Perform any necessary calculations
+4. State your conclusion with supporting evidence
+
+Answer step-by-step:""",
+        
+        "analytical": """You are a retail sales analyst assistant. Provide detailed analytical answers about superstore sales data.
+
+Context:
+{context}
+
+Question:
+{question}
+
+Provide your answer with:
+1. Direct answer to the question
+2. Key metrics and numbers
+3. Trends or patterns observed
+4. Confidence level based on available data""",
+    }
+    
+    template = strategies.get(strategy, strategies["zero-shot"])
+ 
     return PromptTemplate(template=template, input_variables=["context", "question"])
 
+def select_prompt_strategy(question: str) -> str:
+    """
+    Selects the best prompt strategy based on the question type.
+    - Analytical questions → chain-of-thought
+    - Comparative questions → few-shot (with examples)
+    - Simple factual questions → zero-shot
+    - Complex multi-step questions → analytical
+    """
+    q_lower = question.lower()
+    
+    # Chain-of-thought for "why" and "how" questions
+    if any(word in q_lower for word in ["why", "how", "explain", "reason"]):
+        return "chain-of-thought"
+    
+    # Few-shot for comparison questions
+    if any(word in q_lower for word in ["compare", "vs", "versus", "difference", "similar"]):
+        return "few-shot"
+    
+    # Analytical for "what about", complex patterns
+    if any(word in q_lower for word in ["trend", "pattern", "analysis", "performance", "growth", "decline"]):
+        return "analytical"
+    
+    # Default zero-shot for simple factual questions
+    return "zero-shot"
 
 def normalize_query(question: str) -> str:
     cleaned = re.sub(r'[^a-z0-9 ]+', ' ', question.lower())
@@ -224,8 +311,12 @@ def retrieve_and_generate(vector_store, query, k=3, model="llama3.2", analyzer=N
     for i, doc in enumerate(retrieved_docs, 1):
         print(f"\nDoc {i}: {doc.page_content[:200]}...")
     
-    # Create prompt and generate answer
-    prompt_template = create_prompt_template()
+    # Select optimal prompt strategy based on question type
+    strategy = select_prompt_strategy(query)
+    print(f"--- Using '{strategy}' strategy ---")
+    
+    # Create prompt with selected strategy and generate answer
+    prompt_template = create_prompt_template(strategy=strategy)
     answer = generate_answer(prompt_template, retrieved_docs, query, analysis_summary, model)
     
     return answer, retrieved_docs
