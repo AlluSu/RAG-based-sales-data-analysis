@@ -52,4 +52,9 @@
     - Started implementing the retrieval section
     - Refactored and cleaned the indexing section
     - Wrote installation instructions on how to run the application
-- 
+- Aleksi 21.4.2026
+    - Started writing the final project report
+- Aleksi 25.4.2026
+    - Started doing the analysis section
+    - Created own analyzer class to answer the questions
+    
