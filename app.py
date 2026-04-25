@@ -338,7 +338,7 @@ class DataAnalyzer:
 # Main function to run the app
 def main():
 
-    # This could be always refactored to be more modular, e.g. by creating a seaprate class
+    # This could be always refactored to be more modular, e.g. by creating a separate class
     path_to_file = "data/data.csv"
     df = load_data(path_to_file)
     
@@ -369,20 +369,26 @@ def main():
     # Create or load a vector storage using ChromaDB which stores the embeddings and chunked documents
     vector_store = get_or_create_vector_store(embeddings, chunked_documents)
 
-    # Example analysis query that DataAnalyzer can answer directly
-    query = "What are the sales trends over the last 4 years?"
-    
-    # Full retrieval + generation pipeline with analysis context
-    answer, retrieved_docs = retrieve_and_generate(
-        vector_store,
-        query,
-        k=DEFAULT_K,
-        model=OLLAMA_MODEL,
-        analyzer=analyzer,
-        analysis_summary=analysis_summary
-    )
-    print("\n--- Final Answer ---")
-    print(answer)
+    # Example analysis queries that DataAnalyzer can answer directly
+    example_queries = [
+        "What are the sales trends over the last 4 years?",
+        "Which region has the highest sales?",
+        "Compare Technology and Furniture sales over time.",
+        "What are the most profitable subcategories?",
+        "Which category has the highest revenue?",
+    ]
+
+    for query in example_queries:
+        answer, retrieved_docs = retrieve_and_generate(
+            vector_store,
+            query,
+            k=DEFAULT_K,
+            model=OLLAMA_MODEL,
+            analyzer=analyzer,
+            analysis_summary=analysis_summary
+        )
+        print(f"\n--- Query: {query} ---")
+        print(answer)
     
 
 if __name__ == "__main__":
