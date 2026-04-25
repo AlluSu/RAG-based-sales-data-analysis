@@ -4,10 +4,16 @@ from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import Chroma
-from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
-import matplotlib.pyplot as plt
 import os
+
+# Configuration
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 50
+PERSIST_DIR = "chroma_db"
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+OLLAMA_MODEL = "llama3.2"
+DEFAULT_K = 10
 
 # Load data, assuming it is a CSV file
 # This could always be refactored to be more flexible
@@ -56,9 +62,8 @@ def create_text_documents(df):
 
 # Chunk the data into smaller pieces to get better precision, i.e., results from the LLM
 # TODO: refactor to go through all the sizes and validate does the results make any sense
-def chunk_data(documents, chunk_size):
+def chunk_data(documents, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
     # Overlap (in characters) is needed here because otherwise we might lose important context between chunks
-    overlap = 50
 
     # This was suggested to be used as by the RAG slides
     # TODO: check that works as expected, and that the chunking is actually happening (debug print)
@@ -76,13 +81,13 @@ def chunk_data(documents, chunk_size):
 
 # Use the "all-MiniLM-L6-v2" embedding model as in the RAG slides
 # This could be always refactored to be more flexible and allow also other embedding models
-def create_embeddings(documents):
-    embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+def create_embeddings(model_name=EMBEDDING_MODEL):
+    embeddings = HuggingFaceEmbeddings(model_name=model_name)
     return embeddings
 
 # Use ChromaDB as the vector store, as suggested in the RAG slides
 # This could be always refactored to allow for other vector stores in the future
-def get_or_create_vector_store(embeddings, documents, persist_dir="chroma_db"):
+def get_or_create_vector_store(embeddings, documents, persist_dir=PERSIST_DIR):
     if os.path.exists(persist_dir) and os.listdir(persist_dir):
         print(f"Loading existing vector store from {persist_dir}")
         vector_storage = Chroma(persist_directory=persist_dir, embedding_function=embeddings)
@@ -334,10 +339,10 @@ def main():
 
     # TODO: implement also chunking
     # chunks = [500, 1000, 2000]
-    chunked_documents = chunk_data(documents, 1000)  # Enable chunking with size 1000
+    chunked_documents = chunk_data(documents)  # Enable chunking with default size
 
     # Create embeddings, i.e., feature vectors for the chunked documents
-    embeddings = create_embeddings(chunked_documents)
+    embeddings = create_embeddings()
 
     # Create or load a vector storage using ChromaDB which stores the embeddings and chunked documents
     vector_store = get_or_create_vector_store(embeddings, chunked_documents)
@@ -349,8 +354,8 @@ def main():
     answer, retrieved_docs = retrieve_and_generate(
         vector_store,
         query,
-        k=10,
-        model="llama3.2",
+        k=DEFAULT_K,
+        model=OLLAMA_MODEL,
         analyzer=analyzer,
         analysis_summary=analysis_summary
     )

@@ -57,4 +57,5 @@
 - Aleksi 25.4.2026
     - Started doing the analysis section
     - Created own analyzer class to answer the questions
-    
+    - Refactored code to run indexing only once
+    - Started doing the slides for the presentation
