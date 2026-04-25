@@ -7,6 +7,7 @@ from langchain_community.vectorstores import Chroma
 from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
 import matplotlib.pyplot as plt
+import os
 
 # Load data, assuming it is a CSV file
 # This could always be refactored to be more flexible
@@ -81,12 +82,17 @@ def create_embeddings(documents):
 
 # Use ChromaDB as the vector store, as suggested in the RAG slides
 # This could be always refactored to allow for other vector stores in the future
-def create_vector_store(embeddings, documents):
-    vector_storage = Chroma.from_documents(
-        documents=documents,
-        embedding=embeddings,
-        persist_directory="chroma_db" # Name of the directory where the ChromaDB persists the data, added to .gitignore
-    )
+def get_or_create_vector_store(embeddings, documents, persist_dir="chroma_db"):
+    if os.path.exists(persist_dir) and os.listdir(persist_dir):
+        print(f"Loading existing vector store from {persist_dir}")
+        vector_storage = Chroma(persist_directory=persist_dir, embedding_function=embeddings)
+    else:
+        print(f"Creating new vector store in {persist_dir}")
+        vector_storage = Chroma.from_documents(
+            documents=documents,
+            embedding=embeddings,
+            persist_directory=persist_dir
+        )
     return vector_storage
 
 # Retrieve the top-k most relevant documents for a query
@@ -328,13 +334,13 @@ def main():
 
     # TODO: implement also chunking
     # chunks = [500, 1000, 2000]
-    chunked_documents = documents  # Currently uses documents directly without chunking 
+    chunked_documents = chunk_data(documents, 1000)  # Enable chunking with size 1000
 
     # Create embeddings, i.e., feature vectors for the chunked documents
     embeddings = create_embeddings(chunked_documents)
 
-    # Create a vector storage using ChromaDBm which stores the embeddings and chunked documents
-    vector_store = create_vector_store(embeddings, chunked_documents)
+    # Create or load a vector storage using ChromaDB which stores the embeddings and chunked documents
+    vector_store = get_or_create_vector_store(embeddings, chunked_documents)
 
     # Example analysis query that DataAnalyzer can answer directly
     query = "What are the sales trends over the last 4 years?"
