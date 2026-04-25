@@ -27,23 +27,118 @@ def load_data(path_to_file):
     # print(df.dtypes)
     return df
 
-# Create text documents based on the rows of the dataframe using LangChain
-# This is needed because LLMs work better with text
-def create_text_documents(df):
+def calculate_order_metrics(row):
+    """Calculate derived metrics for an order."""
+    metrics = {}
+    
+    # Profitability metrics
+    metrics['profit_margin'] = (row['Profit'] / row['Sales'] * 100) if row['Sales'] > 0 else 0
+    metrics['is_profitable'] = "profitable" if row['Profit'] > 0 else "loss-making"
+    
+    # Discount impact
+    metrics['discount_applied'] = row['Discount'] > 0
+    metrics['discount_percentage'] = row['Discount'] * 100
+    
+    # Order value classification
+    metrics['order_value'] = "high-value" if row['Sales'] > 500 else "medium-value" if row['Sales'] > 100 else "low-value"
+    metrics['quantity_tier'] = "bulk-order" if row['Quantity'] > 10 else "standard-order" if row['Quantity'] > 1 else "single-item"
+    
+    return metrics
+
+
+def create_text_documents(df, strategy="enhanced"):
+    """
+    Create text documents with multiple fine-tuning strategies:
+    - 'basic': Simple transaction format
+    - 'enhanced': Includes profitability metrics and order classification
+    - 'detailed': Full context with insights and aggregations
+    """
     documents = []
+    
     for _, row in df.iterrows():
-        # TODO:
-        # - Fine-tune these according to the use case and questions that need answering (RAG slides, slide nr. 22)
-        # - Use metadata (?)
-        # - Create statistical summaries
-        # - Created aggregated insights
-        text = f"""
-        Customer {row['Customer Name']} ordered {row['Quantity']}x {row['Product Name']} ({row['Category']}) on {row['Order Date']}.
-        Sales: ${row['Sales']}, Profit: ${row['Profit']}, Discount: {row['Discount']*100}%.
-        Location: {row['City']}, {row['State']}, {row['Country']}.
-        Shipping: {row['Ship Mode']} (shipped {row['Ship Date']}).
-        """
+        metrics = calculate_order_metrics(row)
         
+        if strategy == "basic":
+            # Simple transaction format
+            text = f"""
+            Customer {row['Customer Name']} ordered {row['Quantity']}x {row['Product Name']} ({row['Category']}) on {row['Order Date']}.
+            Sales: ${row['Sales']:.2f}, Profit: ${row['Profit']:.2f}, Discount: {metrics['discount_percentage']:.1f}%.
+            Location: {row['City']}, {row['State']}, {row['Country']}.
+            Shipping: {row['Ship Mode']} (shipped {row['Ship Date']}).
+            """
+        
+        elif strategy == "enhanced":
+            # Enhanced with profitability insights
+            text = f"""
+            ORDER TRANSACTION
+            Order ID: {row['Order ID']}
+            Customer: {row['Customer Name']}
+            
+            PRODUCT & QUANTITY
+            Product: {row['Product Name']} ({row['Category']})
+            Quantity: {row['Quantity']} ({metrics['quantity_tier']})
+            
+            FINANCIAL METRICS
+            Sales Amount: ${row['Sales']:.2f}
+            Profit Amount: ${row['Profit']:.2f}
+            Profit Margin: {metrics['profit_margin']:.1f}% ({metrics['is_profitable']})
+            Discount Applied: {metrics['discount_applied']} ({metrics['discount_percentage']:.1f}%)
+            Order Classification: {metrics['order_value']}
+            
+            LOCATION & LOGISTICS
+            Region: {row['Region']}
+            Location: {row['City']}, {row['State']}, {row['Country']}
+            Ship Mode: {row['Ship Mode']}
+            Order Date: {row['Order Date']}
+            Ship Date: {row['Ship Date']}
+            """
+        
+        else:  # detailed strategy
+            # Comprehensive format with context for analysis
+            discount_info = f"with {metrics['discount_percentage']:.1f}% discount applied" if metrics['discount_applied'] else "no discount"
+            
+            text = f"""
+            TRANSACTION RECORD
+            
+            CUSTOMER & ORDER DETAILS
+            Customer: {row['Customer Name']}
+            Order ID: {row['Order ID']}
+            Order Date: {row['Order Date']}
+            
+            PRODUCT INFORMATION
+            Product Name: {row['Product Name']}
+            Category: {row['Category']}
+            Sub-Category: {row['Sub-Category'] if 'Sub-Category' in row else 'N/A'}
+            Quantity Ordered: {row['Quantity']} units ({metrics['quantity_tier']})
+            
+            SALES & PROFITABILITY ANALYSIS
+            Transaction Revenue: ${row['Sales']:.2f} ({metrics['order_value']})
+            Transaction Profit: ${row['Profit']:.2f}
+            Profit Margin: {metrics['profit_margin']:.1f}% ({metrics['is_profitable']})
+            Status: This is a {metrics['is_profitable']} transaction.
+            
+            PRICING & DISCOUNT INFORMATION
+            Sale Price: ${row['Sales']:.2f}
+            Discount Status: {discount_info}
+            Discount Rate: {metrics['discount_percentage']:.1f}%
+            
+            GEOGRAPHIC & SHIPPING INFORMATION
+            Region: {row['Region']}
+            State: {row['State']}
+            City: {row['City']}
+            Country: {row['Country']}
+            Shipping Method: {row['Ship Mode']}
+            Shipping Date: {row['Ship Date']}
+            Processing Time: Order placed on {row['Order Date']}, shipped on {row['Ship Date']}
+            
+            INSIGHTS & CLASSIFICATION
+            - Order Value Class: {metrics['order_value']}
+            - Order Type: {metrics['quantity_tier']}
+            - Profitability: {metrics['is_profitable'].upper()}
+            - Discount Incentive: {'Yes' if metrics['discount_applied'] else 'No'}
+            """
+        
+        # Create document with comprehensive metadata for filtering & retrieval
         documents.append(
             Document(
                 page_content=text.strip(),
@@ -51,16 +146,25 @@ def create_text_documents(df):
                     "order_id": row["Order ID"],
                     "customer": row["Customer Name"],
                     "category": row["Category"],
-                    "region": row["Region"]
+                    "sub_category": row["Sub-Category"] if "Sub-Category" in row else "Unknown",
+                    "region": row["Region"],
+                    "state": row["State"],
+                    "city": row["City"],
+                    "country": row["Country"],
+                    "sales": float(row["Sales"]),
+                    "profit": float(row["Profit"]),
+                    "profit_margin": round(metrics['profit_margin'], 2),
+                    "is_profitable": metrics['is_profitable'],
+                    "discount_applied": metrics['discount_applied'],
+                    "order_value": metrics['order_value'],
+                    "quantity_tier": metrics['quantity_tier'],
+                    "ship_mode": row["Ship Mode"],
+                    "order_date": str(row["Order Date"]),
                 }
             )
         )
 
-    # Debug print to sanity check the created documents
-    # print("==================================DEBUG PRINT=================================\n")
-    # print("EXAMPLE DOCUMENT FORMAT: \\n" + documents[0].page_content)
     return documents
-
 # Chunk the data into smaller pieces to get better precision, i.e., results from the LLM
 # TODO: refactor to go through all the sizes and validate does the results make any sense
 def chunk_data(documents, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
