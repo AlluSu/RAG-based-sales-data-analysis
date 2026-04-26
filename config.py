@@ -1,0 +1,8 @@
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 50
+PERSIST_DIR = "chroma_db"
+EMBEDDING_MODEL = "all-MiniLM-L6-v2"
+OLLAMA_MODEL = "llama3.2"
+DEFAULT_K = 10
+DOCUMENT_STRATEGY = "enhanced"
+INDEX_METADATA_FILE = "index_metadata.json"

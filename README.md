@@ -59,3 +59,7 @@
     - Created own analyzer class to answer the questions
     - Refactored code to run indexing only once
     - Started doing the slides for the presentation
+- Aleksi 26.4.2026
+    - Code cleaning and refactoring
+    - Work on slides
+    - Work on report
