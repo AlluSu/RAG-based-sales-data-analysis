@@ -9,7 +9,15 @@ from langchain_core.documents import Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from config import CHUNK_OVERLAP, CHUNK_SIZE, EMBEDDING_MODEL, INDEX_METADATA_FILE, PERSIST_DIR
+from config import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    CHROMA_DISTANCE_METRIC,
+    DOCUMENT_STRATEGY,
+    EMBEDDING_MODEL,
+    INDEX_METADATA_FILE,
+    PERSIST_DIR,
+)
 
 # Load the data from the path, assuming it is a CSV file with appropriate encoding and locally on the machine
 def load_data(path_to_file):
@@ -31,7 +39,7 @@ def calculate_order_metrics(row):
     return metrics
 
 # Create text documents, i.e., row-level descriptions with multiple fine-tuning strategies
-def create_text_documents(df, strategy="enhanced"):
+def create_text_documents(df, strategy=DOCUMENT_STRATEGY):
     """
     Create text documents with multiple fine-tuning strategies:
     - 'basic': Simple transaction format
@@ -174,7 +182,14 @@ def compute_file_hash(path_to_file: str) -> str:
 
 # Build the index metadata, which includes the data file path, hash, document strategy, chunking parameters, and embedding model used. 
 # This metadata will be stored alongside the vector store to determine if the index needs to be rebuilt when the data or configuration changes.
-def build_index_metadata(data_path: str, document_strategy: str, chunk_size: int, overlap: int, embedding_model: str) -> dict:
+def build_index_metadata(
+    data_path: str,
+    document_strategy: str,
+    chunk_size: int,
+    overlap: int,
+    embedding_model: str,
+    distance_metric: str,
+) -> dict:
     return {
         "data_path": os.path.abspath(data_path),
         "data_hash": compute_file_hash(data_path),
@@ -182,6 +197,7 @@ def build_index_metadata(data_path: str, document_strategy: str, chunk_size: int
         "chunk_size": chunk_size,
         "chunk_overlap": overlap,
         "embedding_model": embedding_model,
+        "distance_metric": distance_metric,
     }
 
 # Load the index metadata from the specified directory, which will be used to compare against the expected metadata to determine if the index needs to be rebuilt.
@@ -224,6 +240,7 @@ def get_or_create_vector_store(embeddings, documents, index_metadata, persist_di
             documents=documents,
             embedding=embeddings,
             persist_directory=persist_dir,
+            collection_metadata={"hnsw:space": CHROMA_DISTANCE_METRIC},
         )
         save_index_metadata(persist_dir, index_metadata)
     else:

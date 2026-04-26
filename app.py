@@ -1,4 +1,13 @@
-from config import CHUNK_OVERLAP, CHUNK_SIZE, DEFAULT_K, DOCUMENT_STRATEGY, EMBEDDING_MODEL, OLLAMA_MODEL, VERBOSE
+from config import (
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    CHROMA_DISTANCE_METRIC,
+    DEFAULT_K,
+    DOCUMENT_STRATEGY,
+    EMBEDDING_MODEL,
+    OLLAMA_MODEL,
+    VERBOSE,
+)
 from indexing import (
     build_index_metadata,
     chunk_data,
@@ -36,6 +45,7 @@ def main():
         chunk_size=CHUNK_SIZE,
         overlap=CHUNK_OVERLAP,
         embedding_model=EMBEDDING_MODEL,
+        distance_metric=CHROMA_DISTANCE_METRIC,
     )
 
     # Get or create the vector store based on the embeddings, chunked documents, and index metadata. This will be used for retrieving relevant documents based on queries.
