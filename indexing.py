@@ -11,12 +11,12 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from config import CHUNK_OVERLAP, CHUNK_SIZE, EMBEDDING_MODEL, INDEX_METADATA_FILE, PERSIST_DIR
 
-
+# Load the data from the path, assuming it is a CSV file with appropriate encoding and locally on the machine
 def load_data(path_to_file):
     df = pd.read_csv(path_to_file, encoding="latin1")
     return df
 
-
+# Calculate derived metrics: aggregated and statistical summaries
 def calculate_order_metrics(row):
     """Calculate derived metrics for an order."""
     metrics = {}
@@ -30,7 +30,7 @@ def calculate_order_metrics(row):
 
     return metrics
 
-
+# Create text documents, i.e., row-level descriptions with multiple fine-tuning strategies
 def create_text_documents(df, strategy="enhanced"):
     """
     Create text documents with multiple fine-tuning strategies:
@@ -145,7 +145,7 @@ def create_text_documents(df, strategy="enhanced"):
 
     return documents
 
-
+# Chunk the text documents into smaller pieces with overlap to preserve context for better retrieval performance
 def chunk_data(documents, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
     doc_splitter = RecursiveCharacterTextSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
 
@@ -159,11 +159,12 @@ def chunk_data(documents, chunk_size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
 
     return chunked_documents
 
-
+# Create the vector embeddings / feature vectors using the specified HuggingFace model, which will be used for vector storage and retrieval
 def create_embeddings(model_name=EMBEDDING_MODEL):
     return HuggingFaceEmbeddings(model_name=model_name)
 
-
+# Build the index metadata, which includes the data file path, hash, document strategy, chunking parameters, and embedding model used.
+# This metadata will be stored alongside the vector store to determine if the index needs to be rebuilt when the data or configuration changes.
 def compute_file_hash(path_to_file: str) -> str:
     hasher = hashlib.sha256()
     with open(path_to_file, "rb") as file_handle:
@@ -171,7 +172,8 @@ def compute_file_hash(path_to_file: str) -> str:
             hasher.update(chunk)
     return hasher.hexdigest()
 
-
+# Build the index metadata, which includes the data file path, hash, document strategy, chunking parameters, and embedding model used. 
+# This metadata will be stored alongside the vector store to determine if the index needs to be rebuilt when the data or configuration changes.
 def build_index_metadata(data_path: str, document_strategy: str, chunk_size: int, overlap: int, embedding_model: str) -> dict:
     return {
         "data_path": os.path.abspath(data_path),
@@ -182,7 +184,8 @@ def build_index_metadata(data_path: str, document_strategy: str, chunk_size: int
         "embedding_model": embedding_model,
     }
 
-
+# Load the index metadata from the specified directory, which will be used to compare against the expected metadata to determine if the index needs to be rebuilt.
+# If the metadata file does not exist, it returns None.
 def load_index_metadata(persist_dir: str) -> dict | None:
     metadata_path = os.path.join(persist_dir, INDEX_METADATA_FILE)
     if not os.path.exists(metadata_path):
@@ -191,14 +194,17 @@ def load_index_metadata(persist_dir: str) -> dict | None:
     with open(metadata_path, "r", encoding="utf-8") as file_handle:
         return json.load(file_handle)
 
-
+# Save the index metadata to the specified directory, which will be used for future comparisons to determine if the index needs to be rebuilt when the data or configuration changes.
+# It creates the directory if it does not exist and writes the metadata as a JSON file.
 def save_index_metadata(persist_dir: str, metadata: dict) -> None:
     os.makedirs(persist_dir, exist_ok=True)
     metadata_path = os.path.join(persist_dir, INDEX_METADATA_FILE)
     with open(metadata_path, "w", encoding="utf-8") as file_handle:
         json.dump(metadata, file_handle, indent=2)
 
-
+# Determine if the vector store index needs to be rebuilt by comparing the expected metadata with the stored metadata.
+# If the directory does not exist or is empty, it returns True.
+# If the stored metadata does not match the expected metadata, it returns True.
 def should_rebuild_index(persist_dir: str, expected_metadata: dict) -> bool:
     if not os.path.exists(persist_dir) or not os.listdir(persist_dir):
         return True
@@ -206,7 +212,9 @@ def should_rebuild_index(persist_dir: str, expected_metadata: dict) -> bool:
     stored_metadata = load_index_metadata(persist_dir)
     return stored_metadata != expected_metadata
 
-
+# Get or create the vector store based on the embeddings, documents, and index metadata.
+# If the index needs to be rebuilt, it creates a new vector store and saves the metadata.
+# Otherwise, it loads the existing vector store from disk.
 def get_or_create_vector_store(embeddings, documents, index_metadata, persist_dir=PERSIST_DIR):
     if should_rebuild_index(persist_dir, index_metadata):
         if os.path.exists(persist_dir):

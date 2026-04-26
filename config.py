@@ -6,3 +6,4 @@ OLLAMA_MODEL = "llama3.2"
 DEFAULT_K = 10
 DOCUMENT_STRATEGY = "enhanced"
 INDEX_METADATA_FILE = "index_metadata.json"
+VERBOSE = True

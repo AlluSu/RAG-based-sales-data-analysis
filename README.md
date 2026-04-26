@@ -9,26 +9,9 @@
 4. Use `pip` inside the virtual environment to install the needed packages for running the application. Run `python3 -m pip install -r requirements.txt`. 
     - Again, just `python` may work depending how your environment has been configured. If there appears some issues with using `pip` to install the needed packages and dependencies, you can try to fix the situation with `python3 -m ensurepip --upgrade`
 
-### Pipeline to implement (RAG slides slide 20):  
+### System architecture & specifications:
+The system architecture and specifications are described in a separate report for now. The code has been tried to keep readable and maintainable including comments describing the functionalities.   
 
-- Indexing (this is done only once)
-    - ~~Load data~~ 
-    - *Create text documents*
-        - TODO: Statistical summaries and aggregated data
-    - *Chunk the data*
-        - TODO: experiment different chunk sizes, validate that chunking functionality works
-    - ~~Create embeddings~~
-        - Used `all-MiniLM-L6-v2` as suggested
-    - ~~Store the data in a vector database~~
-        - Used `ChromaDB` as suggested
-- Retrieval
-    - Embed query
-    - Similarity search
-    - Metadata filtering
-- Generation
-    - Create the prompt
-    - Call the LLM
-    - Prompt strategies
 
 #### Work log & diary  
 

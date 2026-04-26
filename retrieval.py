@@ -1,11 +1,13 @@
 from langchain_core.prompts import PromptTemplate
 from ollama import chat
+import config
 
-
+# Retrieval function that takes a vector store, a query, and the number of top similar documents to retrieve (k).
+# It uses the similarity_search method of the vector store to find the most relevant documents based on the query.
 def retrieve_documents(vector_store, query, k=3):
     return vector_store.similarity_search(query, k=k)
 
-
+# Create prompt templates based on different strategies to guide the language model in generating answers from the retrieved context.
 def create_prompt_template(strategy="zero-shot"):
     """
     Creates prompt templates based on different strategies:
@@ -77,7 +79,8 @@ Provide your answer with:
     template = strategies.get(strategy, strategies["zero-shot"])
     return PromptTemplate(template=template, input_variables=["context", "question"])
 
-
+# Select the best prompt strategy based on the question type to optimize the language model's response.
+# It categorizes questions into analytical, comparative, simple factual, or complex multi-step and selects the appropriate strategy accordingly.
 def select_prompt_strategy(question: str) -> str:
     """
     Selects the best prompt strategy based on the question type.
@@ -86,21 +89,19 @@ def select_prompt_strategy(question: str) -> str:
     - Simple factual questions -> zero-shot
     - Complex multi-step questions -> analytical
     """
-    q_lower = question.lower()
-
-    if any(word in q_lower for word in ["why", "how", "explain", "reason"]):
+    if any(word in question.lower() for word in ["why", "how", "explain", "reason"]):
         return "chain-of-thought"
 
-    if any(word in q_lower for word in ["compare", "vs", "versus", "difference", "similar"]):
+    if any(word in question.lower() for word in ["compare", "vs", "versus", "difference", "similar"]):
         return "few-shot"
 
-    if any(word in q_lower for word in ["trend", "pattern", "analysis", "performance", "growth", "decline"]):
+    if any(word in question.lower() for word in ["trend", "pattern", "analysis", "performance", "growth", "decline"]):
         return "analytical"
 
     return "zero-shot"
 
-
-def generate_answer(prompt_template, context_docs, question, model="llama3.2"):
+# Generate an answer using the selected prompt template, the retrieved context documents, and the original question.
+def generate_answer(prompt_template, context_docs, question, model=config.OLLAMA_MODEL):
     context = "\n\n".join(doc.page_content for doc in context_docs)
     prompt = prompt_template.format(context=context, question=question)
 
@@ -111,8 +112,8 @@ def generate_answer(prompt_template, context_docs, question, model="llama3.2"):
 
     return response["message"]["content"]
 
-
-def retrieve_and_generate(vector_store, query, k=3, model="llama3.2"):
+# Main function to retrieve relevant documents based on the query and generate an answer using the appropriate prompt strategy and language model.
+def retrieve_and_generate(vector_store, query, k=3, model=config.OLLAMA_MODEL):
     retrieved_docs = retrieve_documents(vector_store, query, k)
 
     print(f"\n--- Retrieved {len(retrieved_docs)} documents ---")
