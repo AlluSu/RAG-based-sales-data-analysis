@@ -1,6 +1,6 @@
 # RAG-based sales data analysis  
 
-### Installation instructions how to run the application:  
+### Installation instructions and how to run the application:  
 
 All of the operations below are executed from the command line. The instructions assume that one has some version of `python 3` and `git` on their local machine.  
 
@@ -22,7 +22,7 @@ The index is reused between runs when the source data and indexing configuration
 
 ```mermaid
 flowchart LR
-    A["CSV sales data"] --> B["Document creation"]
+    A["CSV (sales) data"] --> B["Document creation"]
     B --> C["Chunking"]
     C --> D["Embeddings"]
     D --> E["ChromaDB vector storage"]
