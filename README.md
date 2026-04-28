@@ -15,6 +15,18 @@ All of the operations below are executed from the command line. The instructions
 
 *Depending on your environment and its configuration, just `python` may also be sufficient instead of `python3`  
 
+### Analyzing the results  
+
+For now when the RAG-application (`app.py`) is run, it returns the answers to the already ready-made queries in the code to the console. For each query defined in the code, it returns the following information to the console as a plain text:
+- Vector store status: created or loaded  
+- Retrieved document count  
+- Short previews of retrieved documents  
+- Selected prompt strategy  
+- The query (as text)  
+- The generated answer from Ollama
+
+As future work, the RAG-application could be made more interactive, and return the results in a more structured and readable format for better user experience.  
+
 ### System architecture & specifications:
 This application implements a simple Retrieval-Augmented Generation (RAG) pipeline for retail sales analysis. It loads sales data from a local .csv file, transforms each row into a text document with business metadata, chunks the documents when needed, creates embeddings using the `all-MiniLM-L6-v2` embedding model, and stores them in the persistent ChromaDB vector database. At query time, the system retrieves the most relevant document chunks and sends them as context to the `llama3.2` model through Ollama to generate the final answer.
 
