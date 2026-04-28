@@ -57,19 +57,28 @@ def main():
         "Which region has the highest sales?",
         "Compare Technology and Furniture sales over time.",
         "What are the most profitable subcategories?",
-        "Which category has the highest revenue?",
+        "Which category has the highest revenue?"
     ]
 
     # Run the example queries through the retrieval and answer generation process, printing the results for each query.
     for query in example_queries:
-        answer, retrieved_docs = retrieve_and_generate(
+        answer, retrieved_docs, exact_table = retrieve_and_generate(
             vector_store,
             query,
             k=DEFAULT_K,
-            model=OLLAMA_MODEL
+            model=OLLAMA_MODEL,
+            df=df,
         )
+
         print(f"\n--- Query: {query} ---")
+
+        print("\n--- Exact DataAnalyzer Table ---")
+        print(exact_table.to_string(index=False))
+
+        print("\n--- Ollama Business Insight ---")
         print(answer)
+
+        
         if VERBOSE:
             print(f"\n--- Retrieved Documents ({len(retrieved_docs)}) ---")
             for i, doc in enumerate(retrieved_docs, 1):
