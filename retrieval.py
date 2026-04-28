@@ -1,129 +1,233 @@
+from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
 from ollama import chat
+
 import config
 
-# Retrieval function that takes a vector store, a query, and the number of top similar documents to retrieve (k).
-# It uses the similarity_search method of the vector store to find the most relevant documents based on the query.
-def retrieve_documents(vector_store, query, k=3):
-    return vector_store.similarity_search(query, k=k)
 
-# Create prompt templates based on different strategies to guide the language model in generating answers from the retrieved context.
-def create_prompt_template(strategy="zero-shot"):
-    """
-    Creates prompt templates based on different strategies:
-    - zero-shot: Direct answer based on context (simplest)
-    - few-shot: Examples provided before the actual question
-    - chain-of-thought: Step-by-step reasoning required
-    """
-    strategies = {
-        "zero-shot": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
+ANALYSIS_KEYWORDS = [
+    "trend",
+    "sales",
+    "profit",
+    "margin",
+    "category",
+    "sub-category",
+    "subcategory",
+    "region",
+    "state",
+    "city",
+    "compare",
+    "comparison",
+    "technology",
+    "furniture",
+    "discount",
+    "seasonality",
+    "months",
+    "highest",
+    "best",
+    "performance",
+    "revenue",
+]
 
-Context:
+
+def is_analysis_question(question: str) -> bool:
+    """
+    Detect whether the question is analytical.
+
+    This does not calculate the answer. It only helps retrieval prioritize
+    aggregate summary documents from the vector database.
+    """
+    q = question.lower()
+
+    return any(keyword in q for keyword in ANALYSIS_KEYWORDS)
+
+
+def deduplicate_documents(documents: list[Document]) -> list[Document]:
+    """
+    Remove duplicate retrieved documents while preserving order.
+    """
+    seen = set()
+    unique_docs = []
+
+    for doc in documents:
+        key = (doc.page_content, tuple(sorted(doc.metadata.items())))
+
+        if key not in seen:
+            seen.add(key)
+            unique_docs.append(doc)
+
+    return unique_docs
+
+
+def retrieve_documents(vector_store, query: str, k: int = 10) -> list[Document]:
+    """
+    Retrieve relevant context from the vector database.
+
+    For analytical questions, this function first retrieves from documents with:
+        doc_type = analysis_summary
+
+    This is still pure RAG because the answer is not calculated here.
+    The system only retrieves already-indexed documents from ChromaDB.
+    """
+    retrieved_docs: list[Document] = []
+
+    if is_analysis_question(query):
+        try:
+            summary_docs = vector_store.similarity_search(
+                query,
+                k=min(6, k),
+                filter={"doc_type": "analysis_summary"},
+            )
+            retrieved_docs.extend(summary_docs)
+
+        except Exception as error:
+            print(f"Warning: metadata-filtered retrieval failed: {error}")
+            print("Falling back to normal similarity search.")
+
+    remaining_k = max(k - len(retrieved_docs), 3)
+
+    try:
+        general_docs = vector_store.similarity_search(
+            query,
+            k=remaining_k,
+        )
+        retrieved_docs.extend(general_docs)
+
+    except Exception as error:
+        print(f"Vector retrieval failed: {error}")
+        return retrieved_docs
+
+    retrieved_docs = deduplicate_documents(retrieved_docs)
+
+    return retrieved_docs[:k]
+
+
+def create_prompt_template() -> PromptTemplate:
+    """
+    Prompt for pure RAG answer generation.
+    """
+    template = """
+You are a retail sales analyst assistant.
+
+Answer the user's question using ONLY the retrieved RAG context below.
+
+The context may include:
+- transaction-level sales records
+- aggregate analysis summary documents
+- tables with sales, profit, margin, category, region, month, or comparison data
+
+Rules:
+1. Do not invent numbers.
+2. Use only numbers and facts present in the retrieved context.
+3. Give a clear business insight answer, not only a raw table.
+4. Include the most relevant numbers from the retrieved context.
+5. If the retrieved context is insufficient, say that clearly.
+6. Keep the answer concise and suitable for a project demo.
+
+Retrieved RAG context:
 {context}
 
-Question:
+User question:
 {question}
 
-Instructions:
-- Use only the data provided above
-- If information is insufficient, state that clearly
-- Provide specific numbers and cite them""",
-        "few-shot": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
+Final answer:
+"""
 
-Example 1:
-Q: What was total sales for customer X?
-A: Based on the data, customer X had total sales of $5,000 across 3 orders.
-
-Example 2:
-Q: Which category performed best?
-A: Technology category generated the highest revenue at $45,000, followed by Furniture at $38,000.
-
-Now answer this question:
-Context:
-{context}
-
-Question:
-{question}
-
-Answer:""",
-        "chain-of-thought": """You are a retail sales analyst assistant. Answer questions about superstore sales data using ONLY the provided context.
-
-Context:
-{context}
-
-Question:
-{question}
-
-Instructions:
-1. First, identify what data points are relevant to the question
-2. Extract specific numbers from the context
-3. Perform any necessary calculations
-4. State your conclusion with supporting evidence
-
-Answer step-by-step:""",
-        "analytical": """You are a retail sales analyst assistant. Provide detailed analytical answers about superstore sales data.
-
-Context:
-{context}
-
-Question:
-{question}
-
-Provide your answer with:
-1. Direct answer to the question
-2. Key metrics and numbers
-3. Trends or patterns observed
-4. Confidence level based on available data""",
-    }
-
-    template = strategies.get(strategy, strategies["zero-shot"])
-    return PromptTemplate(template=template, input_variables=["context", "question"])
-
-# Select the best prompt strategy based on the question type to optimize the language model's response.
-# It categorizes questions into analytical, comparative, simple factual, or complex multi-step and selects the appropriate strategy accordingly.
-def select_prompt_strategy(question: str) -> str:
-    """
-    Selects the best prompt strategy based on the question type.
-    - Analytical questions -> chain-of-thought
-    - Comparative questions -> few-shot
-    - Simple factual questions -> zero-shot
-    - Complex multi-step questions -> analytical
-    """
-    if any(word in question.lower() for word in ["why", "how", "explain", "reason"]):
-        return "chain-of-thought"
-
-    if any(word in question.lower() for word in ["compare", "vs", "versus", "difference", "similar"]):
-        return "few-shot"
-
-    if any(word in question.lower() for word in ["trend", "pattern", "analysis", "performance", "growth", "decline"]):
-        return "analytical"
-
-    return "zero-shot"
-
-# Generate an answer using the selected prompt template, the retrieved context documents, and the original question.
-def generate_answer(prompt_template, context_docs, question, model=config.OLLAMA_MODEL):
-    context = "\n\n".join(doc.page_content for doc in context_docs)
-    prompt = prompt_template.format(context=context, question=question)
-
-    response = chat(
-        model=model,
-        messages=[{"role": "user", "content": prompt}],
+    return PromptTemplate(
+        template=template,
+        input_variables=["context", "question"],
     )
 
-    return response["message"]["content"]
 
-# Main function to retrieve relevant documents based on the query and generate an answer using the appropriate prompt strategy and language model.
-def retrieve_and_generate(vector_store, query, k=3, model=config.OLLAMA_MODEL):
-    retrieved_docs = retrieve_documents(vector_store, query, k)
+def generate_answer(
+    prompt_template: PromptTemplate,
+    context_docs: list[Document],
+    question: str,
+    model: str = config.OLLAMA_MODEL,
+) -> str:
+    """
+    Generate the final answer using Ollama.
+    """
+    if not context_docs:
+        return (
+            "No relevant documents were retrieved from the vector database, "
+            "so I cannot answer this question from the available RAG context."
+        )
 
-    print(f"\n--- Retrieved {len(retrieved_docs)} documents ---")
-    for i, doc in enumerate(retrieved_docs, 1):
-        print(f"\nDoc {i}: {doc.page_content[:200]}...")
+    context = "\n\n".join(
+        [
+            f"[Retrieved Document {i + 1}]\n"
+            f"Metadata: {doc.metadata}\n"
+            f"Content:\n{doc.page_content}"
+            for i, doc in enumerate(context_docs)
+        ]
+    )
 
-    strategy = select_prompt_strategy(query)
-    print(f"--- Using '{strategy}' strategy ---")
+    prompt = prompt_template.format(
+        context=context,
+        question=question,
+    )
 
-    prompt_template = create_prompt_template(strategy=strategy)
-    answer = generate_answer(prompt_template, retrieved_docs, query, model)
+    try:
+        response = chat(
+            model=model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt,
+                }
+            ],
+        )
+
+        return response["message"]["content"]
+
+    except Exception as error:
+        return (
+            "LLM generation failed. Make sure Ollama is running and the model is installed.\n\n"
+            f"Error: {error}\n\n"
+            "You can install the model with:\n"
+            f"ollama pull {model}"
+        )
+
+
+def retrieve_and_generate(
+    vector_store,
+    query: str,
+    k: int = config.DEFAULT_K,
+    model: str = config.OLLAMA_MODEL,
+    verbose: bool = config.VERBOSE,
+):
+    """
+    Full pure RAG query flow:
+        query
+        -> vector retrieval
+        -> prompt construction
+        -> LLM answer
+    """
+    retrieved_docs = retrieve_documents(
+        vector_store=vector_store,
+        query=query,
+        k=k,
+    )
+
+    if verbose:
+        print(f"\nRetrieved {len(retrieved_docs)} documents from ChromaDB.")
+
+        for i, doc in enumerate(retrieved_docs, 1):
+            print("\n" + "-" * 90)
+            print(f"Retrieved document {i}")
+            print(f"Metadata: {doc.metadata}")
+            print("Preview:")
+            print(doc.page_content[:600])
+            print("-" * 90)
+
+    prompt_template = create_prompt_template()
+
+    answer = generate_answer(
+        prompt_template=prompt_template,
+        context_docs=retrieved_docs,
+        question=query,
+        model=model,
+    )
 
     return answer, retrieved_docs
