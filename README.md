@@ -4,16 +4,16 @@
 
 All of the operations below are executed from the command line. The instructions assume that one has some version of `python 3` and `git` on their local machine.  
 
-1. Clone the repository using `git clone`. 
-2. (Recommended) create a virtual environment `python3 -m venv .venv`. 
+1. Clone the repository using `git clone`  
+2. (Recommended) create a virtual environment `python3 -m venv .venv`*  
     - You can change the name of the virtual environment to something else than `.venv` depending on your liking  
 3. Activate the virtual environment by running `source .venv/bin/activate` (assuming you named it `.venv`)  
-4. Use the `pip` package manager inside the virtual environment to install the needed packages for running the application by running `python3 -m pip install -r requirements.txt`  
+4. Use the `pip` package manager inside the virtual environment to install the needed packages for running the application by running `python3 -m pip install -r requirements.txt`*  
     - If there appears some issues with using `pip` with installing the needed packages and dependencies, you can try to fix the situation with `python3 -m ensurepip --upgrade`  
     - The current `requirements.txt` might contain some packages and dependencies that are not actively used anymore in this application. Time and effort should be reserved for cleaning it at some point, but does not affect the running of the RAG application in any way
 5. The application is started by running `python3 app.py`*
 
-* Depending on your environment and its configuration, just `python` may also be sufficient instead of `python3`  
+*Depending on your environment and its configuration, just `python` may also be sufficient instead of `python3`  
 
 ### System architecture & specifications:
 This application implements a simple Retrieval-Augmented Generation (RAG) pipeline for retail sales analysis. It loads sales data from a local CSV file, transforms each row into a text document with business metadata, chunks the documents when needed, creates embeddings with `all-MiniLM-L6-v2`, and stores them in a persistent Chroma vector database. At query time, the system retrieves the most relevant document chunks and sends them as context to the `llama3.2` model through Ollama to generate the final answer.
